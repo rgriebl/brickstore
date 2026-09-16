@@ -35,6 +35,7 @@ signals:
 private:
     CheckForUpdates(QObject *parent = nullptr);
 
+    QCoro::Task<> notifyVersionUpdate();
     QString changeLogHeader(const QString &title, const QVersionNumber &version);
     QCoro::Task<QString> versionChangeLog(QVersionNumber fromVersion, QVersionNumber toVersion);
 

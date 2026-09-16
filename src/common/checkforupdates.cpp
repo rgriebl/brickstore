@@ -71,20 +71,8 @@ void CheckForUpdates::initialize(const QString &baseUrl, Mode mode)
 
         //TESTING m_lastRunVersion = QVersionNumber::fromString(u"2023.11.2"_qs);
 
-        if (m_lastRunVersion < m_currentVersion) {
-            QTimer::singleShot(2s, this, [this]() -> QCoro::Task<> {
-                QPointer<CheckForUpdates> that = this;
-                QString md = co_await versionChangeLog(m_lastRunVersion, m_currentVersion);
-                if (!that)
-                    co_return;
-                if (!md.isEmpty()) {
-                    md.prepend(changeLogHeader(tr("BrickStore was updated:"), m_currentVersion));
-                    const auto releaseUrl = m_releaseUrl.arg(m_currentVersion.toString());
-
-                    emit versionWasUpdated(m_currentVersion, md, releaseUrl);
-                }
-            });
-        }
+        if (m_lastRunVersion < m_currentVersion)
+            QTimer::singleShot(2s, this, &CheckForUpdates::notifyVersionUpdate);
     } else { // Mode::NotifyBeforeUpdate
         QTimer::singleShot(2s, this, [this]() { check(true /*silent*/); });
 
@@ -92,6 +80,22 @@ void CheckForUpdates::initialize(const QString &baseUrl, Mode mode)
         checkTimer->callOnTimeout(this, [this]() { check(true /*silent*/); });
         checkTimer->start(24h);
     }
+}
+
+QCoro::Task<> CheckForUpdates::notifyVersionUpdate()
+{
+    // Must not be a lambda coroutine: the closure is not part of the frame, and the
+    // QTimer::singleShot connection destroys it at the first suspension point.
+    QPointer<CheckForUpdates> that = this;
+
+    QString md = co_await versionChangeLog(m_lastRunVersion, m_currentVersion);
+    if (!that || md.isEmpty())
+        co_return;
+
+    md.prepend(changeLogHeader(tr("BrickStore was updated:"), m_currentVersion));
+    const auto releaseUrl = m_releaseUrl.arg(m_currentVersion.toString());
+
+    emit versionWasUpdated(m_currentVersion, md, releaseUrl);
 }
 
 QString CheckForUpdates::changeLogHeader(const QString &title, const QVersionNumber &version)
