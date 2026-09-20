@@ -391,7 +391,7 @@ if (WIN32)
     find_package(Qt6 REQUIRED Widgets)
     target_link_libraries(${PROJECT_NAME} PRIVATE Qt6::Widgets)
 
-    target_link_libraries(${PROJECT_NAME} PRIVATE user32 advapi32 wininet)
+    target_link_libraries(${PROJECT_NAME} PRIVATE user32 advapi32 wininet version)
 endif()
 
 if (LINUX AND TBB_FOUND)

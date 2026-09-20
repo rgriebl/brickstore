@@ -38,6 +38,7 @@
 #include "qtdiag/qtdiag.h"
 #include "version.h"
 #include "systeminfo.h"
+#include "utility/utility.h"
 
 
 SystemInfo *SystemInfo::s_inst = nullptr;
@@ -133,7 +134,7 @@ SystemInfo::SystemInfo()
     DWORD pnsSize = sizeof(pns) - sizeof(*pns);
     auto r = RegGetValueW(HKEY_LOCAL_MACHINE, L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0",
                      L"ProcessorNameString", RRF_RT_REG_SZ, nullptr, &pns, &pnsSize);
-            if (r == ERROR_SUCCESS) {
+    if (r == ERROR_SUCCESS) {
         cpuName = QString::fromWCharArray(pns);
     }
 
@@ -148,10 +149,15 @@ SystemInfo::SystemInfo()
             gpuVendorId = gpuMap.value(u"vendorId"_qs).toUInt();
         }
 
-        // tablet mode
         m_map[u"windows.tabletmode"_qs] = ni->isTabletMode();
     }
 #  endif
+
+    m_map[u"windows.packaged"_qs] = Utility::Windows::isPackaged();
+
+    const auto [crtMajor, crtMinor] = Utility::Windows::crtVersion();
+    m_map[u"windows.crt"_qs] = u"%1.%2"_qs.arg(crtMajor).arg(crtMinor);
+
 #elif defined(Q_OS_LINUX)
     // memory
     struct sysinfo si;

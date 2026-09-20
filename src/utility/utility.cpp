@@ -314,7 +314,6 @@ bool Utility::Android::isSideLoaded()
 #else
     return false;
 #endif
-
 }
 
 bool Utility::Windows::isPackaged()
@@ -323,8 +322,39 @@ bool Utility::Windows::isPackaged()
     // Asked without a buffer, a packaged process answers with the size it would
     // need; an unpackaged one has no package to report on.
     UINT32 length = 0;
-    return (GetCurrentPackageFullName(&length, nullptr) != APPMODEL_ERROR_NO_PACKAGE);
+    return (::GetCurrentPackageFullName(&length, nullptr) != APPMODEL_ERROR_NO_PACKAGE);
 #else
     return false;
+#endif
+}
+
+std::pair<int, int> Utility::Windows::crtVersion()
+{
+#if defined(Q_OS_WINDOWS)
+    HMODULE crt = ::GetModuleHandleW(L"msvcp140.dll");
+    if (!crt)
+        crt = ::GetModuleHandleW(L"msvcp140d.dll");
+    if (!crt)
+        return { };
+
+    HRSRC res = ::FindResourceW(crt, MAKEINTRESOURCEW(VS_VERSION_INFO), RT_VERSION);
+    if (!res)
+        return { };
+    HGLOBAL resHandle = ::LoadResource(crt, res);
+    if (!resHandle)
+        return { };
+    void *versionInfo = ::LockResource(resHandle);
+    if (!versionInfo)
+        return { };
+
+    VS_FIXEDFILEINFO *fi = nullptr;
+    UINT fiSize = 0;
+    if (!::VerQueryValueW(versionInfo, L"\\", reinterpret_cast<void **>(&fi), &fiSize)
+            || (fiSize < sizeof(*fi)) || (fi->dwSignature != 0xfeef04bd)) {
+        return { };
+    }
+    return { HIWORD(fi->dwFileVersionMS), LOWORD(fi->dwFileVersionMS) };
+#else
+    return { };
 #endif
 }

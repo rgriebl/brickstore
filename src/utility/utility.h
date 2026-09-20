@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include <QtCore/QString>
 #include <QtCore/QLocale>
@@ -74,6 +75,8 @@ namespace Windows {
 // running from an MSIX package (Store or side-loaded), not from a plain install
 bool isPackaged();
 
+// major and minor file version of the loaded msvcp140.dll. 0/0 if it cannot be determined
+std::pair<int, int> crtVersion();
 }
 
 } // namespace Utility
