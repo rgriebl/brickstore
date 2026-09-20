@@ -383,7 +383,6 @@ if (WIN32)
     configure_file(windows/brickstore.rc.in "${GENERATED_RC}" @ONLY)
     target_sources(${PROJECT_NAME} PRIVATE "${GENERATED_RC}")
     set_source_files_properties("${GENERATED_RC}" PROPERTIES
-        GENERATED TRUE
         OBJECT_DEPENDS "${GENERATED_ICONS}"
     )
 

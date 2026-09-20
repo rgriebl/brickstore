@@ -6,13 +6,13 @@
 
 #if defined(BS_BACKEND)
 #  include "backend/backendapplication.h"
-using ApplicationType = BackendApplication;
+using BSApplicationType = BackendApplication;
 #elif defined(BS_DESKTOP)
 #  include "desktop/desktopapplication.h"
-using ApplicationType = DesktopApplication;
+using BSApplicationType = DesktopApplication;
 #elif defined(BS_MOBILE)
 #  include "mobile/mobileapplication.h"
-using ApplicationType = MobileApplication;
+using BSApplicationType = MobileApplication;
 #endif
 
 #if defined(BS_LIBSTDCPP_USES_TBB)
@@ -65,7 +65,7 @@ int main(int argc, char **argv)
 #endif
     int exitCode = 0;
     {
-        ApplicationType a(argc, argv);
+        BSApplicationType a(argc, argv);
         a.init();
         a.afterInit();
 
@@ -81,6 +81,6 @@ int main(int argc, char **argv)
 #if defined(BS_LIBSTDCPP_USES_TBB)
     oneapi::tbb::finalize(tbb);
 #endif
-    ApplicationType::checkRestart();
+    BSApplicationType::checkRestart();
     return exitCode;
 }
