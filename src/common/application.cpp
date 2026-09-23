@@ -70,6 +70,8 @@
 #if defined(Q_OS_ANDROID)
 #  include <dlfcn.h>
 #  include <cstdlib>
+#  include <atomic>
+#  include <jni.h>
 #endif
 
 #if defined(Q_OS_UNIX) || defined(Q_CC_MINGW)
@@ -395,8 +397,33 @@ void Application::afterInit()
     }
 }
 
+#if defined(Q_OS_ANDROID)
+static std::atomic<bool> s_androidExitRequested { false };
+
+// Called from ExtendedQtActivity.onDestroy() on the Android UI thread, ahead of Qt's
+// terminateQtNativeApplication(). That one calls QCoreApplication::quit(), which from a foreign
+// thread posts a QEvent::Quit, and then waits without timeout for main() to return. But
+// QEventLoop::exec() purges posted Quit events on entry: if a posted event queued ahead of the Quit
+// opens a nested loop (the delayed init in afterInit() runs QCoro::waitFor()), the request is lost
+// and Android reports an ANR. A queued call is a QMetaCallEvent, which no loop purges, and exit()
+// unwinds every loop on the stack. Remove once Qt fixes the transport.
+extern "C" JNIEXPORT void JNICALL
+Java_de_brickforge_brickstore_ExtendedQtActivity_requestExit(JNIEnv *, jclass)
+{
+    s_androidExitRequested = true;
+    if (auto *app = QCoreApplication::instance())
+        QMetaObject::invokeMethod(app, []() { QCoreApplication::exit(0); }, Qt::QueuedConnection);
+}
+#endif
+
 int Application::exec()
 {
+#if defined(Q_OS_ANDROID)
+    // afterInit() may have run its nested loop before exec(): exit() unwound it, but
+    // QCoreApplication::exec() resets the quit flag and would run on
+    if (s_androidExitRequested)
+        return 0;
+#endif
     return QGuiApplication::exec();
 }
 

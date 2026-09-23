@@ -40,6 +40,21 @@ public class ExtendedQtActivity extends QtActivity
         super.onConfigurationChanged(newConfig);
     }
 
+    // Must run before QtActivityBase.onDestroy() asks Qt to quit, see Application::exec()
+    // in src/common/application.cpp
+    public static native void requestExit();
+
+    @Override
+    protected void onDestroy()
+    {
+        try {
+            requestExit();
+        } catch (UnsatisfiedLinkError e) {
+            // native libraries never loaded, QtActivityBase exits the process itself
+        }
+        super.onDestroy();
+    }
+
     public static native void openUrl(String url);
 
     @Override
