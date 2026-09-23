@@ -121,7 +121,7 @@ QColor Utility::gradientColor(const QColor &c1, const QColor &c2, float f)
     return QColor::fromRgbF(r1 * e + r2 * f, g1 * e + g2 * f, b1 * e + b2 * f, a1 * e + a2 * f);
 }
 
-QColor Utility::textColor(const QColor &bg)
+QColor Utility::textColor(const QColor &backgroundColor)
 {
     // see https://www.w3.org/TR/2008/REC-WCAG20-20081211/#contrast-ratiodef
 
@@ -133,9 +133,9 @@ QColor Utility::textColor(const QColor &bg)
         return 0.2126f * r + 0.7152f * g + 0.0722f * b;
     };
 
-    auto r = adjust(bg.redF());
-    auto g = adjust(bg.greenF());
-    auto b = adjust(bg.blueF());
+    auto r = adjust(backgroundColor.redF());
+    auto g = adjust(backgroundColor.greenF());
+    auto b = adjust(backgroundColor.blueF());
     auto l = luminance(r, g, b);
 
     auto cw = (1.f + 0.05f) / (l + 0.05f); // contrast to white
@@ -173,7 +173,7 @@ QColor Utility::shadeColor(int n, float alpha)
     return c;
 }
 
-QString Utility::weightToString(double w, QLocale::MeasurementSystem ms, bool optimize, bool show_unit)
+QString Utility::weightToString(double gram, QLocale::MeasurementSystem ms, bool optimize, bool showUnit)
 {
     QLocale loc;
     if (!optimize)
@@ -183,33 +183,33 @@ QString Utility::weightToString(double w, QLocale::MeasurementSystem ms, bool op
     QString unit;
 
     if (ms != QLocale::MetricSystem) {
-        w *= 0.035273961949580412915675808215204;
+        gram *= 0.035273961949580412915675808215204;
 
         decimals = 3;
         unit = u"oz"_qs;
 
-        if (optimize && (w >= 32)) {
+        if (optimize && (gram >= 32)) {
             unit = u"lb"_qs;
-            w /= 16.;
+            gram /= 16.;
         }
     }
     else {
         decimals = 2;
         unit = u"g"_qs;
 
-        if (optimize && (w >= 1000.)) {
+        if (optimize && (gram >= 1000.)) {
             unit = u"kg"_qs;
-            w /= 1000.;
+            gram /= 1000.;
 
-            if (w >= 1000.) {
+            if (gram >= 1000.) {
                 unit = u"t"_qs;
-                w /= 1000.;
+                gram /= 1000.;
             }
         }
     }
-    QString s = loc.toString(w, 'f', decimals);
+    QString s = loc.toString(gram, 'f', decimals);
 
-    if (show_unit)
+    if (showUnit)
         s = s + u' ' + unit;
     return s;
 }
@@ -253,10 +253,10 @@ QColor Utility::premultiplyAlpha(const QColor &c)
 
 }
 
-double Utility::roundTo(double d, int n)
+double Utility::roundTo(double d, int decimals)
 {
-    Q_ASSERT((n >= 0) && (n <= 4));
-    const int f = n == 0 ? 1 : n == 1 ? 10 : n == 2 ? 100 : n == 3 ? 1000 : 10000;
+    Q_ASSERT((decimals >= 0) && (decimals <= 4));
+    const int f = std::array { 1, 10, 100, 1000, 10000 }[decimals];
     return std::round(d * f) / f;
 }
 

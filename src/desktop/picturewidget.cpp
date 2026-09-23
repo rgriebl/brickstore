@@ -26,7 +26,6 @@
 #include "bricklink/item.h"
 #include "bricklink/picture.h"
 #include "common/application.h"
-#include "common/config.h"
 #include "common/eventfilter.h"
 #include "common/uihelpers.h"
 #include "ldraw/library.h"

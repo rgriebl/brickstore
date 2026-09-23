@@ -166,16 +166,16 @@ SystemInfo::SystemInfo()
 
     // cpu
 #  if !defined(Q_OS_ANDROID)
-        QFile f(u"/proc/cpuinfo"_qs);
-        if (f.open(QIODevice::ReadOnly)) {
-            for (int i = 0; i < 20; ++i) {
-                QByteArray line = f.readLine(512);
-                if (line.startsWith("model name")) {
-                    cpuName = QString::fromLocal8Bit(line.mid(line.indexOf(':') + 2).trimmed());
-                    break;
-                }
+    QFile f(u"/proc/cpuinfo"_qs);
+    if (f.open(QIODevice::ReadOnly)) {
+        for (int i = 0; i < 20; ++i) {
+            QByteArray line = f.readLine(512);
+            if (line.startsWith("model name")) {
+                cpuName = QString::fromLocal8Bit(line.mid(line.indexOf(':') + 2).trimmed());
+                break;
             }
         }
+    }
 #  endif
 
     // gpu

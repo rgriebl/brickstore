@@ -62,7 +62,6 @@
 #include "utility/exception.h"
 #include "common/systeminfo.h"
 #include "utility/transfer.h"
-#include "utility/utility.h"
 #include "common/undo.h"
 #include "common/sentryinterface.h"
 #include "scanner/core.h"

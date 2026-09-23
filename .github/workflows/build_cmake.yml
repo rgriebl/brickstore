@@ -5,6 +5,7 @@ name: CMake Build Matrix
 
 env:
   BUILD_NUMBER: ${{ github.run_number }}
+  VERSION_NUMBER: '' # dummy value for linter
   BRICKSTORE_QT_DESKTOP_VERSION: '6.11.2'
   BRICKSTORE_QT_MOBILE_VERSION: '6.11.2'
   BRICKSTORE_QT6_DEB_PACKAGES: >-

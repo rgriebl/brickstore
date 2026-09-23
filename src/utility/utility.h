@@ -32,7 +32,7 @@ constexpr double fixFinite(double d)
 
 constexpr std::partial_ordering fuzzyCompare(double d1, double d2) // just like qFuzzyCompare, but also usable around 0
 {
-    bool equal = qAbs(d1 - d2) <= 1e-12 * std::max({ 1.0, qAbs(d1), qAbs(d2) });
+    const bool equal = qAbs(d1 - d2) <= 1e-12 * std::max({ 1.0, qAbs(d1), qAbs(d2) });
     if (equal)
         return std::partial_ordering::equivalent;
     auto r = d1 <=> d2;
@@ -41,7 +41,7 @@ constexpr std::partial_ordering fuzzyCompare(double d1, double d2) // just like 
     return (r == std::partial_ordering::unordered) ? std::partial_ordering::equivalent : r;
 }
 
-std::strong_ordering naturalCompare(QAnyStringView s1, QAnyStringView s2);
+std::strong_ordering naturalCompare(QAnyStringView name1, QAnyStringView name2);
 
 QColor gradientColor(const QColor &c1, const QColor &c2, float f = 0.5);
 QColor textColor(const QColor &backgroundColor);
@@ -51,10 +51,10 @@ QColor premultiplyAlpha(const QColor &c);
 
 QImage stripeImage(int h, const QColor &stripeColor, const QColor &baseColor = Qt::transparent);
 
-QString weightToString(double gramm, QLocale::MeasurementSystem ms, bool optimize = false, bool show_unit = false);
+QString weightToString(double gram, QLocale::MeasurementSystem ms, bool optimize = false, bool showUnit = false);
 double stringToWeight(const QString &s, QLocale::MeasurementSystem ms);
 
-double roundTo(double f, int decimals);
+double roundTo(double d, int decimals);
 
 QString localForInternationalCurrencySymbol(const QString &international_symbol);
 
