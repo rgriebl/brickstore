@@ -300,18 +300,20 @@ QCoro::Task<> PictureWidget::screenshot3D()
     QPointer<PictureWidget> that = this;
     RenderImageDialog::Action action = { };
     {
-        RenderImageDialog dlg(this);
-        dlg.setWindowModality(Qt::ApplicationModal);
-        dlg.show();
-        if (co_await qCoro(&dlg, &QDialog::finished) != QDialog::Accepted)
+        QPointer<RenderImageDialog> dlg = new RenderImageDialog(this);
+        dlg->setWindowModality(Qt::ApplicationModal);
+        dlg->show();
+        int result = co_await qCoro(dlg.get(), &QDialog::finished);
+        if (!dlg || !that) // safeguard
             co_return;
-        if (!that) // safeguard
+        dlg->deleteLater();
+        if (result != QDialog::Accepted)
             co_return;
 
-        action = dlg.action();
-        opts.size = dlg.imageSize();
-        opts.background = dlg.background();
-        opts.margin = dlg.border();
+        action = dlg->action();
+        opts.size = dlg->imageSize();
+        opts.background = dlg->background();
+        opts.margin = dlg->border();
     }
 
     QImage img = co_await LDraw::renderPartImage(item, color, opts);

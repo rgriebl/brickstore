@@ -6,6 +6,7 @@
 #include <QtCore/QPropertyAnimation>
 #include <QtCore/QSequentialAnimationGroup>
 #include <QtCore/QPauseAnimation>
+#include <QtCore/QPointer>
 #include <QtGui/QPainter>
 #include <QtWidgets/QProgressDialog>
 #include <QtWidgets/QDialogButtonBox>
@@ -141,7 +142,7 @@ public:
         m_pd->setAutoClose(false);
         m_pd->setMinimumWidth(m_pd->fontMetrics().averageCharWidth() * 60);
 
-        connect(m_pd, &QProgressDialog::canceled,
+        connect(m_pd.get(), &QProgressDialog::canceled,
                 this, [this]() {
             if (m_finishedSuccessfully) {
                 m_pd->accept();
@@ -152,21 +153,26 @@ public:
         });
     }
 
+    // m_pd is a child of the main window, which may have deleted it already if the
+    // application quit while the dialog was up. Hence the QPointer and the checks.
     ~DesktopPDI() override
     {
-        m_pd->deleteLater();
+        if (m_pd)
+            m_pd->deleteLater();
     }
 
     QCoro::Task<bool> exec() override
     {
         emit start();
         m_pd->show();
-        int result = co_await qCoro(m_pd, &QProgressDialog::finished);
-        co_return (result == QDialog::Accepted);
+        int result = co_await qCoro(m_pd.get(), &QProgressDialog::finished);
+        co_return m_pd && (result == QDialog::Accepted);
     }
 
     void progress(int done, int total) override
     {
+        if (!m_pd)
+            return;
         if (total <= 0) {
             m_pd->setMaximum(0);
             m_pd->setValue(0);
@@ -178,11 +184,13 @@ public:
 
     void finished(bool success, const QString &message) override
     {
+        if (!m_pd)
+            return;
         if (!message.isEmpty()) {
             m_pd->setLabelText(message);
             m_pd->setCancelButtonText(QDialogButtonBox::tr("Ok"));
             m_finishedSuccessfully = success;
-            ForceableProgressDialog::publicForceShow(m_pd);
+            ForceableProgressDialog::publicForceShow(m_pd.get());
             m_pd->setRange(0, 1);
             m_pd->setValue(success ? 1 : 0);
         } else {
@@ -194,7 +202,7 @@ public:
 private:
     QString m_title;
     QString m_message;
-    QProgressDialog *m_pd;
+    QPointer<QProgressDialog> m_pd;
     bool m_finishedSuccessfully = false;
 };
 

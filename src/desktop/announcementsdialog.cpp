@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include <QtCore/QStringBuilder>
+#include <QtCore/QPointer>
 #include <QtGui/QPainter>
 #include <QtGui/QPaintEvent>
 #include <QtGui/QIcon>
@@ -143,11 +144,15 @@ QCoro::Task<> AnnouncementsDialog::showNewAnnouncements(Announcements *announcem
     if (shownIds.isEmpty())
         co_return;
 
-    AnnouncementsDialog dlg(md, parent);
-    dlg.setWindowModality(Qt::ApplicationModal);
-    dlg.show();
+    QPointer<AnnouncementsDialog> dlg = new AnnouncementsDialog(md, parent);
+    dlg->setWindowModality(Qt::ApplicationModal);
+    dlg->show();
 
-    if (co_await qCoro(&dlg, &QDialog::finished) == QDialog::Accepted) {
+    int result = co_await qCoro(dlg.get(), &QDialog::finished);
+    if (!dlg)
+        co_return;
+    dlg->deleteLater();
+    if (result == QDialog::Accepted) {
         for (const auto &id : std::as_const(shownIds))
             announcements->markAnnouncementRead(id);
     }

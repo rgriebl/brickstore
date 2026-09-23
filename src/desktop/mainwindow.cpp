@@ -303,11 +303,15 @@ MainWindow::MainWindow(QWidget *parent)
         if (!view || (view->document() != doc))
             co_return false;
 
-        ConsolidateDialog dlg(view, list, addItems);
-        dlg.setWindowModality(Qt::ApplicationModal);
-        dlg.show();
+        QPointer<ConsolidateDialog> dlg = new ConsolidateDialog(view, list, addItems);
+        dlg->setWindowModality(Qt::ApplicationModal);
+        dlg->show();
 
-        co_return (co_await qCoro(&dlg, &QDialog::finished) == QDialog::Accepted);
+        int result = co_await qCoro(dlg.get(), &QDialog::finished);
+        if (!dlg)
+            co_return false;
+        dlg->deleteLater();
+        co_return (result == QDialog::Accepted);
     });
 
     goHome(true);

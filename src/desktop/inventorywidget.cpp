@@ -11,6 +11,7 @@
 #include <QTreeView>
 #include <QToolButton>
 #include <QGridLayout>
+#include <QPointer>
 
 #include <QCoro/QCoroSignal>
 
@@ -309,13 +310,18 @@ QCoro::Task<> InventoryWidget::partOut()
     auto entry = selected();
 
     if (entry.m_item && entry.m_item->hasInventory()) {
-        ImportInventoryDialog dlg(entry.m_item, 1, BrickLink::Condition::Count, this);
-        dlg.setWindowModality(Qt::ApplicationModal);
-        dlg.show();
+        QPointer<ImportInventoryDialog> dlg = new ImportInventoryDialog(
+            entry.m_item, 1, BrickLink::Condition::Count, this);
+        dlg->setWindowModality(Qt::ApplicationModal);
+        dlg->show();
 
-        if (co_await qCoro(&dlg, &QDialog::finished) == QDialog::Accepted) {
-            Document::fromPartInventory(dlg.item(), nullptr, dlg.quantity(), dlg.condition(),
-                                        dlg.extraParts(), dlg.partOutTraits());
+        int result = co_await qCoro(dlg.get(), &QDialog::finished);
+        if (!dlg)
+            co_return;
+        dlg->deleteLater();
+        if (result == QDialog::Accepted) {
+            Document::fromPartInventory(dlg->item(), nullptr, dlg->quantity(), dlg->condition(),
+                                        dlg->extraParts(), dlg->partOutTraits());
         }
     }
 }

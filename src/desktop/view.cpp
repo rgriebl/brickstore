@@ -37,6 +37,7 @@
 #include <QMenu>
 #include <QGridLayout>
 #include <QFrame>
+#include <QPointer>
 
 #include <QCoro/QCoroSignal>
 
@@ -314,28 +315,38 @@ View::View(Document *document, QWidget *parent)
     m_actionTable = {
         { "edit_partoutitems", [this](bool) { partOutItems(); } },
         { "edit_copy_fields", [this](bool) -> QCoro::Task<> {
-              SelectCopyMergeDialog dlg(model(),
-                                        tr("Select the document that should serve as a source to fill in the corresponding fields in the current document"),
-                                        tr("Choose how fields are getting copied or merged."), this);
-              dlg.setWindowModality(Qt::ApplicationModal);
-              dlg.show();
+              QPointer<SelectCopyMergeDialog> dlg = new SelectCopyMergeDialog(
+                  model(),
+                  tr("Select the document that should serve as a source to fill in the corresponding fields in the current document"),
+                  tr("Choose how fields are getting copied or merged."), this);
+              dlg->setWindowModality(Qt::ApplicationModal);
+              dlg->show();
 
-              if (co_await qCoro(&dlg, &QDialog::finished) == QDialog::Accepted) {
-                  LotList lots = dlg.lots();
+              int result = co_await qCoro(dlg.get(), &QDialog::finished);
+              if (!dlg)
+                  co_return;
+              dlg->deleteLater();
+              if (result == QDialog::Accepted) {
+                  LotList lots = dlg->lots();
                   if (!lots.empty()) {
-                      m_model->adjustLotCurrencyToModel(lots, dlg.currencyCode());
-                      m_document->copyFields(lots, dlg.fieldMergeModes());
+                      m_model->adjustLotCurrencyToModel(lots, dlg->currencyCode());
+                      m_document->copyFields(lots, dlg->fieldMergeModes());
                   }
                   qDeleteAll(lots);
               }
           } },
         { "edit_subtractitems", [this](bool) -> QCoro::Task<> {
-              SelectDocumentDialog dlg(model(), tr("Which items should be subtracted from the current document:"), this);
-              dlg.setWindowModality(Qt::ApplicationModal);
-              dlg.show();
+              QPointer<SelectDocumentDialog> dlg = new SelectDocumentDialog(
+                  model(), tr("Which items should be subtracted from the current document:"), this);
+              dlg->setWindowModality(Qt::ApplicationModal);
+              dlg->show();
 
-              if (co_await qCoro(&dlg, &QDialog::finished) == QDialog::Accepted) {
-                  LotList lots = dlg.lots();
+              int result = co_await qCoro(dlg.get(), &QDialog::finished);
+              if (!dlg)
+                  co_return;
+              dlg->deleteLater();
+              if (result == QDialog::Accepted) {
+                  LotList lots = dlg->lots();
                   if (!lots.empty())
                       m_document->subtractItems(lots);
                   qDeleteAll(lots);
@@ -345,43 +356,61 @@ View::View(Document *document, QWidget *parent)
               Q_ASSERT(!selectedLots().isEmpty());
               //Q_ASSERT(m_setToPG.isNull());
 
-              SetToPriceGuideDialog dlg(this);
-              dlg.setWindowModality(Qt::ApplicationModal);
-              dlg.show();
+              QPointer<SetToPriceGuideDialog> dlg = new SetToPriceGuideDialog(this);
+              dlg->setWindowModality(Qt::ApplicationModal);
+              dlg->show();
 
-              if (co_await qCoro(&dlg, &QDialog::finished) == QDialog::Accepted) {
-                  m_document->setPriceToGuide(dlg.time(), dlg.price(), dlg.forceUpdate(),
-                                              dlg.noPriceGuideOption());
+              int result = co_await qCoro(dlg.get(), &QDialog::finished);
+              if (!dlg)
+                  co_return;
+              dlg->deleteLater();
+              if (result == QDialog::Accepted) {
+                  m_document->setPriceToGuide(dlg->time(), dlg->price(), dlg->forceUpdate(),
+                                              dlg->noPriceGuideOption());
               }
           } },
         { "edit_price_inc_dec", [this](bool) -> QCoro::Task<> {
               bool showTiers = !m_header->isSectionHidden(DocumentModel::TierQ1);
-              IncDecPricesDialog dlg(tr("Increase or decrease the prices of the selected items by"),
-                                     showTiers, m_model->currencyCode(), this);
-              dlg.setWindowModality(Qt::ApplicationModal);
-              dlg.show();
+              QPointer<IncDecPricesDialog> dlg = new IncDecPricesDialog(
+                  tr("Increase or decrease the prices of the selected items by"),
+                  showTiers, m_model->currencyCode(), this);
+              dlg->setWindowModality(Qt::ApplicationModal);
+              dlg->show();
 
-              if (co_await qCoro(&dlg, &QDialog::finished) == QDialog::Accepted)
-                  m_document->priceAdjust(dlg.isFixed(), dlg.value(), dlg.applyToTiers());
+              int result = co_await qCoro(dlg.get(), &QDialog::finished);
+              if (!dlg)
+                  co_return;
+              dlg->deleteLater();
+              if (result == QDialog::Accepted)
+                  m_document->priceAdjust(dlg->isFixed(), dlg->value(), dlg->applyToTiers());
           } },
         { "edit_tierprice_relative", [this](bool) -> QCoro::Task<> {
              Q_ASSERT(!selectedLots().isEmpty());
 
-             TierPricesDialog dlg(this);
-             dlg.setWindowModality(Qt::ApplicationModal);
-             dlg.show();
+             QPointer<TierPricesDialog> dlg = new TierPricesDialog(this);
+             dlg->setWindowModality(Qt::ApplicationModal);
+             dlg->show();
 
-             if (co_await qCoro(&dlg, &QDialog::finished) == QDialog::Accepted)
-                 m_document->setRelativeTierPrices(dlg.percentagesOff());
+             int result = co_await qCoro(dlg.get(), &QDialog::finished);
+             if (!dlg)
+                 co_return;
+             dlg->deleteLater();
+             if (result == QDialog::Accepted)
+                 m_document->setRelativeTierPrices(dlg->percentagesOff());
          } },
         { "edit_cost_inc_dec", [this](bool) -> QCoro::Task<> {
-              IncDecPricesDialog dlg(tr("Increase or decrease the costs of the selected items by"),
-                                     false, m_model->currencyCode(), this);
-              dlg.setWindowModality(Qt::ApplicationModal);
-              dlg.show();
+              QPointer<IncDecPricesDialog> dlg = new IncDecPricesDialog(
+                  tr("Increase or decrease the costs of the selected items by"),
+                  false, m_model->currencyCode(), this);
+              dlg->setWindowModality(Qt::ApplicationModal);
+              dlg->show();
 
-              if (co_await qCoro(&dlg, &QDialog::finished) == QDialog::Accepted)
-                  m_document->costAdjust(dlg.isFixed(), dlg.value());
+              int result = co_await qCoro(dlg.get(), &QDialog::finished);
+              if (!dlg)
+                  co_return;
+              dlg->deleteLater();
+              if (result == QDialog::Accepted)
+                  m_document->costAdjust(dlg->isFixed(), dlg->value());
           } },
         { "edit_color", [this](bool) { m_table->editCurrentItem(DocumentModel::Color); } },
         { "edit_item", [this](bool) { m_table->editCurrentItem(DocumentModel::Description); } },
@@ -615,16 +644,21 @@ QCoro::Task<> View::partOutItems()
             BrickLink::Status extraParts = BrickLink::Status::Extra;
 
             if (lot->item()->partOutTraits()) {
-                ImportInventoryDialog dlg(lot->item(), quantity, condition, this);
-                dlg.setWindowModality(Qt::ApplicationModal);
-                dlg.show();
-                if (co_await qCoro(&dlg, &QDialog::finished) != QDialog::Accepted)
+                QPointer<ImportInventoryDialog> dlg = new ImportInventoryDialog(
+                    lot->item(), quantity, condition, this);
+                dlg->setWindowModality(Qt::ApplicationModal);
+                dlg->show();
+                int result = co_await qCoro(dlg.get(), &QDialog::finished);
+                if (!dlg)
+                    co_return;
+                dlg->deleteLater();
+                if (result != QDialog::Accepted)
                     continue;
 
-                quantity = dlg.quantity();
-                condition = dlg.condition();
-                partOutTraits = dlg.partOutTraits();
-                extraParts = dlg.extraParts();
+                quantity = dlg->quantity();
+                condition = dlg->condition();
+                partOutTraits = dlg->partOutTraits();
+                extraParts = dlg->extraParts();
             }
 
             if (inplace) {

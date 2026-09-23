@@ -13,6 +13,7 @@
 #include <QWindow>
 #include <QAbstractSpinBox>
 #include <QComboBox>
+#include <QPointer>
 #include <QDebug>
 
 #include <QCoro/QCoroSignal>
@@ -89,17 +90,25 @@ QCoro::Task<UIHelpers::StandardButton> DesktopUIHelpers::showMessageBox(QString 
                                                                         QString title)
 {
     if (qobject_cast<QApplication *>(qApp)) {
-        QMessageBox mb(QMessageBox::Icon(icon), !title.isEmpty() ? title : defaultTitle(), msg,
-                       QMessageBox::NoButton, s_defaultParent);
-        mb.setObjectName(u"messagebox"_qs);
-        mb.setStandardButtons(QMessageBox::StandardButton(int(buttons)));
-        mb.setDefaultButton(QMessageBox::StandardButton(defaultButton));
-        mb.setTextFormat(Qt::RichText);
-        mb.setWindowModality(Qt::ApplicationModal);
+        // Heap allocated: the main window owns the dialog and deletes it if the application
+        // quits while the dialog is still open. Nothing resumes this coroutine then, so a
+        // frame local would be deleted through a pointer into the coroutine frame. Same for
+        // all the other dialogs below.
+        QPointer<QMessageBox> mb = new QMessageBox(QMessageBox::Icon(icon),
+                                                   !title.isEmpty() ? title : defaultTitle(), msg,
+                                                   QMessageBox::NoButton, s_defaultParent);
+        mb->setObjectName(u"messagebox"_qs);
+        mb->setStandardButtons(QMessageBox::StandardButton(int(buttons)));
+        mb->setDefaultButton(QMessageBox::StandardButton(defaultButton));
+        mb->setTextFormat(Qt::RichText);
+        mb->setWindowModality(Qt::ApplicationModal);
 
-        mb.show();
+        mb->show();
 
-        int result = co_await qCoro(&mb, &QDialog::finished);
+        int result = co_await qCoro(mb.get(), &QDialog::finished);
+        if (!mb)
+            co_return NoButton;
+        mb->deleteLater();
         co_return static_cast<StandardButton>(result);
 
     } else {
@@ -126,21 +135,25 @@ QCoro::Task<std::optional<QString>> DesktopUIHelpers::getInputString(QString tex
                                                                      bool isPassword,
                                                                      QString title)
 {
-    QInputDialog dlg(s_defaultParent, Qt::Sheet);
-    dlg.setWindowTitle(!title.isEmpty() ? title : defaultTitle());
-    dlg.setWindowModality(Qt::ApplicationModal);
-    dlg.setInputMode(QInputDialog::TextInput);
-    dlg.setLabelText(text);
-    dlg.setTextValue(initialValue);
+    QPointer<QInputDialog> dlg = new QInputDialog(s_defaultParent, Qt::Sheet);
+    dlg->setWindowTitle(!title.isEmpty() ? title : defaultTitle());
+    dlg->setWindowModality(Qt::ApplicationModal);
+    dlg->setInputMode(QInputDialog::TextInput);
+    dlg->setLabelText(text);
+    dlg->setTextValue(initialValue);
     if (isPassword)
-        dlg.setTextEchoMode(QLineEdit::Password);
+        dlg->setTextEchoMode(QLineEdit::Password);
 
-    dlg.show();
+    dlg->show();
 
-    if (co_await qCoro(&dlg, &QDialog::finished) == QDialog::Accepted)
-        co_return dlg.textValue();
-    else
+    int result = co_await qCoro(dlg.get(), &QDialog::finished);
+    if (!dlg)
         co_return { };
+    std::optional<QString> value;
+    if (result == QDialog::Accepted)
+        value = dlg->textValue();
+    dlg->deleteLater();
+    co_return value;
 }
 
 QCoro::Task<std::optional<double>> DesktopUIHelpers::getInputDouble(QString text,
@@ -149,17 +162,17 @@ QCoro::Task<std::optional<double>> DesktopUIHelpers::getInputDouble(QString text
                                                                     double minValue, double maxValue,
                                                                     int decimals, QString title)
 {
-    QInputDialog dlg(s_defaultParent, Qt::Sheet);
-    dlg.setWindowTitle(!title.isEmpty() ? title : defaultTitle());
-    dlg.setWindowModality(Qt::ApplicationModal);
-    dlg.setInputMode(QInputDialog::DoubleInput);
-    dlg.setLabelText(text);
-    dlg.setDoubleValue(initialValue);
-    dlg.setDoubleMinimum(minValue);
-    dlg.setDoubleMaximum(maxValue);
-    dlg.setDoubleDecimals(decimals);
+    QPointer<QInputDialog> dlg = new QInputDialog(s_defaultParent, Qt::Sheet);
+    dlg->setWindowTitle(!title.isEmpty() ? title : defaultTitle());
+    dlg->setWindowModality(Qt::ApplicationModal);
+    dlg->setInputMode(QInputDialog::DoubleInput);
+    dlg->setLabelText(text);
+    dlg->setDoubleValue(initialValue);
+    dlg->setDoubleMinimum(minValue);
+    dlg->setDoubleMaximum(maxValue);
+    dlg->setDoubleDecimals(decimals);
 
-    if (auto *sp = dlg.findChild<QDoubleSpinBox *>()) {
+    if (auto *sp = dlg->findChild<QDoubleSpinBox *>()) {
         if (!unit.isEmpty())
             sp->setSuffix(u' ' + unit);
         sp->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
@@ -168,12 +181,16 @@ QCoro::Task<std::optional<double>> DesktopUIHelpers::getInputDouble(QString text
         sp->setButtonSymbols(QAbstractSpinBox::PlusMinus);
     }
 
-    dlg.show();
+    dlg->show();
 
-    if (co_await qCoro(&dlg, &QDialog::finished) == QDialog::Accepted)
-        co_return dlg.doubleValue();
-    else
+    int result = co_await qCoro(dlg.get(), &QDialog::finished);
+    if (!dlg)
         co_return { };
+    std::optional<double> value;
+    if (result == QDialog::Accepted)
+        value = dlg->doubleValue();
+    dlg->deleteLater();
+    co_return value;
 }
 
 QCoro::Task<std::optional<int>> DesktopUIHelpers::getInputInteger(QString text,
@@ -181,16 +198,16 @@ QCoro::Task<std::optional<int>> DesktopUIHelpers::getInputInteger(QString text,
                                                                   int initialValue, int minValue,
                                                                   int maxValue, QString title)
 {
-    QInputDialog dlg(s_defaultParent, Qt::Sheet);
-    dlg.setWindowTitle(!title.isEmpty() ? title : defaultTitle());
-    dlg.setWindowModality(Qt::ApplicationModal);
-    dlg.setInputMode(QInputDialog::IntInput);
-    dlg.setLabelText(text);
-    dlg.setIntValue(initialValue);
-    dlg.setIntMinimum(minValue);
-    dlg.setIntMaximum(maxValue);
+    QPointer<QInputDialog> dlg = new QInputDialog(s_defaultParent, Qt::Sheet);
+    dlg->setWindowTitle(!title.isEmpty() ? title : defaultTitle());
+    dlg->setWindowModality(Qt::ApplicationModal);
+    dlg->setInputMode(QInputDialog::IntInput);
+    dlg->setLabelText(text);
+    dlg->setIntValue(initialValue);
+    dlg->setIntMinimum(minValue);
+    dlg->setIntMaximum(maxValue);
 
-    if (auto *sp = dlg.findChild<QSpinBox *>()) {
+    if (auto *sp = dlg->findChild<QSpinBox *>()) {
         if (!unit.isEmpty())
             sp->setSuffix(u' ' + unit);
         sp->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
@@ -199,56 +216,71 @@ QCoro::Task<std::optional<int>> DesktopUIHelpers::getInputInteger(QString text,
         sp->setButtonSymbols(QAbstractSpinBox::PlusMinus);
     }
 
-    dlg.show();
+    dlg->show();
 
-    if (co_await qCoro(&dlg, &QDialog::finished) == QDialog::Accepted)
-        co_return dlg.intValue();
-    else
+    int result = co_await qCoro(dlg.get(), &QDialog::finished);
+    if (!dlg)
         co_return { };
+    std::optional<int> value;
+    if (result == QDialog::Accepted)
+        value = dlg->intValue();
+    dlg->deleteLater();
+    co_return value;
 }
 
 QCoro::Task<std::optional<QColor>> DesktopUIHelpers::getInputColor(QColor initialColor,
                                                                    QString title)
 {
-    QColorDialog dlg(s_defaultParent);
-    dlg.setWindowFlag(Qt::Sheet);
-    dlg.setWindowTitle(!title.isEmpty() ? title : defaultTitle());
-    dlg.setWindowModality(Qt::ApplicationModal);
+    QPointer<QColorDialog> dlg = new QColorDialog(s_defaultParent);
+    dlg->setWindowFlag(Qt::Sheet);
+    dlg->setWindowTitle(!title.isEmpty() ? title : defaultTitle());
+    dlg->setWindowModality(Qt::ApplicationModal);
     if (initialColor.isValid())
-        dlg.setCurrentColor(initialColor);
+        dlg->setCurrentColor(initialColor);
 
-    dlg.show();
+    dlg->show();
 
-    if (co_await qCoro(&dlg, &QDialog::finished) == QDialog::Accepted)
-        co_return dlg.selectedColor();
-    else
+    int result = co_await qCoro(dlg.get(), &QDialog::finished);
+    if (!dlg)
         co_return { };
+    std::optional<QColor> value;
+    if (result == QDialog::Accepted)
+        value = dlg->selectedColor();
+    dlg->deleteLater();
+    co_return value;
 }
 
 QCoro::Task<std::optional<QString>> DesktopUIHelpers::getFileName(bool doSave, QString fileName,
                                                                   QStringList filters,
                                                                   QString title)
 {
-    QFileDialog fd(s_defaultParent, !title.isEmpty() ? title : defaultTitle(), fileName,
-                   filters.join(u";;"));
-    fd.setFileMode(doSave ? QFileDialog::AnyFile : QFileDialog::ExistingFile);
-    fd.setAcceptMode(doSave ? QFileDialog::AcceptSave : QFileDialog::AcceptOpen);
+    QPointer<QFileDialog> fd = new QFileDialog(s_defaultParent,
+                                               !title.isEmpty() ? title : defaultTitle(), fileName,
+                                               filters.join(u";;"));
+    fd->setFileMode(doSave ? QFileDialog::AnyFile : QFileDialog::ExistingFile);
+    fd->setAcceptMode(doSave ? QFileDialog::AcceptSave : QFileDialog::AcceptOpen);
     // The Cocoa QPA only implements ApplicationModal for the blocking exec() path, so an
     // ApplicationModal dialog would never show up at all here: we have to live with a
     // window modal sheet - and with the document being closable behind our back.
 #if defined(Q_OS_MACOS)  // QTBUG-42516, still broken as of Qt 6.10.3
-    fd.setWindowModality(Qt::WindowModal);
+    fd->setWindowModality(Qt::WindowModal);
 #else
-    fd.setWindowModality(Qt::ApplicationModal);
+    fd->setWindowModality(Qt::ApplicationModal);
 #endif
 
-    fd.show();
-    if (co_await qCoro(&fd, &QFileDialog::finished) == QDialog::Accepted) {
-        auto files = fd.selectedFiles();
+    fd->show();
+
+    int result = co_await qCoro(fd.get(), &QFileDialog::finished);
+    if (!fd)
+        co_return { };
+    std::optional<QString> file;
+    if (result == QDialog::Accepted) {
+        const auto files = fd->selectedFiles();
         if (!files.isEmpty())
-            co_return files.constFirst();
+            file = files.constFirst();
     }
-    co_return { };
+    fd->deleteLater();
+    co_return file;
 }
 
 UIHelpers_ProgressDialogInterface *DesktopUIHelpers::createProgressDialog(const QString &title, const QString &message)

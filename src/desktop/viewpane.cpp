@@ -20,6 +20,7 @@
 #include <QTreeView>
 #include <QScrollBar>
 #include <QShortcut>
+#include <QPointer>
 
 #include <QCoro/QCoroSignal>
 
@@ -472,13 +473,17 @@ QCoro::Task<> ViewPane::changeDocumentCurrency()
     if (!m_model)
         co_return;
 
-    ChangeCurrencyDialog dlg(m_model->currencyCode(), this);
-    dlg.setWindowModality(Qt::ApplicationModal);
-    dlg.show();
+    QPointer<ChangeCurrencyDialog> dlg = new ChangeCurrencyDialog(m_model->currencyCode(), this);
+    dlg->setWindowModality(Qt::ApplicationModal);
+    dlg->show();
 
-    if (co_await qCoro(&dlg, &QDialog::finished) == QDialog::Accepted) {
-        QString ccode = dlg.currencyCode();
-        double rate = dlg.exchangeRate();
+    int result = co_await qCoro(dlg.get(), &QDialog::finished);
+    if (!dlg)
+        co_return;
+    dlg->deleteLater();
+    if (result == QDialog::Accepted) {
+        QString ccode = dlg->currencyCode();
+        double rate = dlg->exchangeRate();
 
         if (!ccode.isEmpty() && (rate > 0))
             m_model->setCurrencyCode(ccode, rate);
