@@ -514,6 +514,8 @@ public:
     QmlDocumentLots(DocumentModel *model);
 
     Q_INVOKABLE int add(BrickLink::QmlItem item, BrickLink::QmlColor color);
+    Q_INVOKABLE int add(BrickLink::QmlItem item, BrickLink::QmlColor color,
+                        BrickLink::Condition condition);
     Q_INVOKABLE void remove(BrickLink::QmlLot lot);
     Q_INVOKABLE void removeAt(int index);
     Q_INVOKABLE void removeVisibleAt(int index);

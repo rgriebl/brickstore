@@ -32,8 +32,9 @@ Page {
     }
 
     // Adds a new row for the item and selects it. If no (valid) color is given, the first valid
-    // color of the item is used.
-    function addItemRow(newItem, color) {
+    // color of the item is used. New rows default to the used condition. With extendSelection
+    // set, the new row is added to the current selection instead of replacing it.
+    function addItemRow(newItem, color, extendSelection) {
         let newColor = (color && !color.isNull) ? color : BL.BrickLink.color(0)
         if ((!color || color.isNull) && newItem.itemType.hasColors) {
             let knownColors = newItem.knownColors
@@ -41,11 +42,12 @@ Page {
                 newColor = knownColors[0]
         }
 
-        let row = root.document.lots.add(newItem, newColor)
+        let row = root.document.lots.add(newItem, newColor, BL.BrickLink.Condition.Used)
         if (row !== -1) {
             let index = table.model.index(row, 0)
             table.selectionModel.select(index, ItemSelectionModel.Rows
-                                        | ItemSelectionModel.ClearAndSelect)
+                                        | (extendSelection ? ItemSelectionModel.Select
+                                                           : ItemSelectionModel.ClearAndSelect))
             table.positionViewAtRow(table.rowAtIndex(index), TableView.Contain)
         }
     }
@@ -637,8 +639,9 @@ Page {
         }
         sourceComponent: addItems
         onClosed: {
-            if (!item.currentItem.isNull)
-                root.addItemRow(item.currentItem, item.currentColor)
+            const scannedItems = item.currentItems
+            for (let i = 0; i < scannedItems.length; ++i)
+                root.addItemRow(scannedItems[i], item.colorFor(scannedItems[i]), i > 0)
         }
     }
 

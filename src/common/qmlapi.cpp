@@ -1297,9 +1297,22 @@ QmlDocumentLots::QmlDocumentLots(DocumentModel *model)
 */
 int QmlDocumentLots::add(BrickLink::QmlItem item, BrickLink::QmlColor color)
 {
+    return add(item, color, BrickLink::Condition::New);
+}
+
+/*! \qmlmethod int Document::lots.add(Item item, Color color, Condition condition)
+    Adds a new lot for the given \a item and \a color combination to the document, using the
+    given \a condition.
+    Returns the index of the newly created lot in the document.
+    This index is independent of sort order and filtering.
+*/
+int QmlDocumentLots::add(BrickLink::QmlItem item, BrickLink::QmlColor color,
+                         BrickLink::Condition condition)
+{
     auto lot = new Lot();
     lot->setItem(item.wrappedObject());
     lot->setColor(color.wrappedObject());
+    lot->setCondition(condition);
     auto lotRef = lot;
     m_model->appendLot(std::move(lot));
     return int(m_model->lots().indexOf(lotRef));
