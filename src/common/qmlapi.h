@@ -107,8 +107,10 @@ public:
     Q_INVOKABLE void endBlockingOperation();
     Q_INVOKABLE void cancelBlockingOperation();
 
-    Q_INVOKABLE void setPriceToGuide(BrickLink::Time time, BrickLink::Price price, bool forceUpdate);
+    Q_INVOKABLE void setPriceToGuide(BrickLink::Time time, BrickLink::Price price, bool forceUpdate,
+                                     bool useOutdatedCache = true);
     Q_INVOKABLE void setColor(BrickLink::QmlColor color);
+    Q_INVOKABLE bool setItemId(const QString &itemId);
 
     Q_INVOKABLE void priceAdjust(bool isFixed, double value, bool applyToTiers);
     Q_INVOKABLE void costAdjust(bool isFixed, double value);
@@ -512,6 +514,8 @@ public:
     QmlDocumentLots(DocumentModel *model);
 
     Q_INVOKABLE int add(BrickLink::QmlItem item, BrickLink::QmlColor color);
+    Q_INVOKABLE int add(BrickLink::QmlItem item, BrickLink::QmlColor color,
+                        BrickLink::Condition condition);
     Q_INVOKABLE void remove(BrickLink::QmlLot lot);
     Q_INVOKABLE void removeAt(int index);
     Q_INVOKABLE void removeVisibleAt(int index);

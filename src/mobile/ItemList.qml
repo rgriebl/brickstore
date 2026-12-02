@@ -13,12 +13,38 @@ Control {
 
     property BL.Item currentItem: BL.BrickLink.noItem
 
+    // When multiSelect is true, tapping an item toggles it in selectedItems instead of just
+    // making it the current item.
+    property bool multiSelect: false
+    property var selectedItems: []
+
     signal itemSelected(item : BL.Item)
+
+    function itemKey(item : BL.Item) : string {
+        return item.itemType.id + item.id
+    }
+    function isSelected(item : BL.Item) : bool {
+        const key = itemKey(item)
+        return selectedItems.some(function(i) { return itemKey(i) === key })
+    }
+    function toggleSelected(item : BL.Item) {
+        const key = itemKey(item)
+        if (isSelected(item))
+            selectedItems = selectedItems.filter(function(i) { return itemKey(i) !== key })
+        else
+            selectedItems = selectedItems.concat([item])
+    }
+    function clearSelection() {
+        selectedItems = []
+    }
 
     property alias zoom: zoom.value
     property alias filterText: filter.text
     property alias filterWithoutInventory: itemListModel.filterWithoutInventory
     property alias model: itemListModel
+
+    // show a rendering of the part, if BrickLink has no image (e.g. it cannot be reached)
+    property bool useFallbackImages: false
 
     ColumnLayout {
         anchors.fill: parent
@@ -75,13 +101,16 @@ Control {
                 required property var itemPointer
                 property BL.Item blitem: BL.BrickLink.item(delegate.itemPointer)
                 property BL.Picture pic: BL.BrickLink.picture(delegate.blitem, delegate.blitem.defaultColor)
+                property bool highlighted: root.multiSelect ? root.isSelected(delegate.blitem)
+                                                            : (root.currentItem === delegate.blitem)
 
                 PictureImage {
                     anchors.fill: parent
                     anchors.bottomMargin: itemList.labelHeight
                     picture: delegate.pic
+                    useFallback: root.useFallbackImages
                     Rectangle {
-                        visible: root.currentItem === delegate.blitem
+                        visible: delegate.highlighted
                         anchors.fill: parent
                         color: "transparent"
                         border.color: Style.primaryColor
@@ -101,11 +130,13 @@ Control {
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                     background: Rectangle {
-                        visible: root.currentItem === delegate.blitem
+                        visible: delegate.highlighted
                         color: Style.primaryColor
                     }
                 }
                 onClicked: {
+                    if (root.multiSelect)
+                        root.toggleSelected(blitem)
                     root.currentItem = blitem
                     root.itemSelected(blitem)
                 }

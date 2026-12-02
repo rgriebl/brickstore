@@ -18,19 +18,104 @@ Page {
 
     property var goHomeFunction
 
+    // Looks up an item by its id, trying the most common item-types first.
+    function findItemById(itemId : string) {
+        const id = itemId.trim()
+        if (id.length) {
+            for (const typeId of ["P", "S", "M", "G", "B", "C", "I", "O"]) {
+                const item = BL.BrickLink.item(typeId, id)
+                if (!item.isNull)
+                    return item
+            }
+        }
+        return BL.BrickLink.item("P", "")   // null item
+    }
+
+    // Adds a new row for the item and selects it. If no (valid) color is given, the first valid
+    // color of the item is used. New rows default to the used condition. With extendSelection
+    // set, the new row is added to the current selection instead of replacing it.
+    function addItemRow(newItem, color, extendSelection) {
+        let newColor = (color && !color.isNull) ? color : BL.BrickLink.color(0)
+        if ((!color || color.isNull) && newItem.itemType.hasColors) {
+            let knownColors = newItem.knownColors
+            if (knownColors.length > 0)
+                newColor = knownColors[0]
+        }
+
+        let row = root.document.lots.add(newItem, newColor, BL.BrickLink.Condition.Used)
+        if (row !== -1) {
+            let index = table.model.index(row, 0)
+            table.selectionModel.select(index, ItemSelectionModel.Rows
+                                        | (extendSelection ? ItemSelectionModel.Select
+                                                           : ItemSelectionModel.ClearAndSelect))
+            table.positionViewAtRow(table.rowAtIndex(index), TableView.Contain)
+        }
+    }
+
     DialogLoader {
         id: infoDialog
         autoUnload: false
 
         Component {
             id: infoDialogComponent
-            SelectionInfoDialog { }
+            SelectionInfoDialog { documentActions: true }
         }
         sourceComponent: infoDialogComponent
 
         onOpened: {
             item.statistics = root.document.statistics()
             item.selection = root.document.selectedLots
+        }
+    }
+
+    // actions from the long-press menu of the lists in the info dialog
+    Connections {
+        target: infoDialog.item
+
+        function onAddItemRequested(newItem, color) {
+            infoDialog.item.close()
+            root.addItemRow(newItem, color)
+        }
+        function onPartOutRequested(partOutItem) {
+            partOutDialog.partOutItem = partOutItem
+            partOutDialog.open()
+        }
+    }
+
+    DialogLoader {
+        id: partOutDialog
+
+        property var partOutItem: BL.BrickLink.noItem
+
+        Component {
+            id: partOutComponent
+
+            AutoSizingDialog {
+                id: partOutRoot
+                title: qsTr("Part out")
+                keepPaddingInSmallMode: true
+                standardButtons: DialogButtonBox.Cancel | DialogButtonBox.Ok
+
+                property alias quantity: partOutWidget.quantity
+                property alias condition: partOutWidget.condition
+                property alias extraParts: partOutWidget.extraParts
+                property alias partOutTraits: partOutWidget.partOutTraits
+
+                ImportInventoryWidget {
+                    id: partOutWidget
+                    anchors.fill: parent
+                    padding: 0
+                    currentItem: partOutDialog.partOutItem
+                }
+            }
+        }
+
+        sourceComponent: partOutComponent
+        onAccepted: {
+            infoDialog.item?.close()
+            BS.BrickStore.importPartInventory(partOutItem, BL.BrickLink.noColor,
+                                              item.quantity, item.condition,
+                                              item.extraParts, item.partOutTraits)
         }
     }
 
@@ -79,6 +164,10 @@ Page {
             ToolButton {
                 icon.name: "help-about"
                 onClicked: if (root.document) infoDialog.open()
+            }
+            ToolButton {
+                icon.name: "vcs-added"
+                onClicked: if (root.document) addItemByIdDialog.open()
             }
             ToolButton {
                 action: BS.ActionManager.quickAction("edit_additems")
@@ -278,6 +367,7 @@ Page {
                         background: PictureImage {
                             color: "white"
                             picture: picCell.pic
+                            useFallback: true
                         }
                     }
                 }
@@ -447,7 +537,45 @@ Page {
     DialogLoader {
         id: setToPGDialog
         source: "SetToPriceGuideDialog.qml"
-        onAccepted: root.document.setPriceToGuide(item.time, item.price, item.forceUpdate)
+        onAccepted: root.document.setPriceToGuide(item.time, item.price, item.forceUpdate,
+                                                   item.useOutdatedCache)
+    }
+
+    DialogLoader {
+        id: editItemIdDialog
+
+        // The item-type of the (first) selected lot is kept when changing the item id
+        property string itemTypeId: root.document.selectedLots.length
+                                    ? root.document.selectedLots[0].itemType.id : "P"
+        property string currentItemId: root.document.selectedLots.length
+                                       ? root.document.selectedLots[0].itemId : ""
+
+        Component {
+            id: editItemId
+
+            InputDialog {
+                id: itemIdInput
+                title: qsTr("Set item")
+                text: qsTr("Item ID")
+
+                readonly property bool isValid: textValue.trim().length > 0
+                    && !BL.BrickLink.item(editItemIdDialog.itemTypeId, textValue.trim()).isNull
+
+                onIsValidChanged: updateOk()
+                Component.onCompleted: {
+                    textValue = editItemIdDialog.currentItemId
+                    updateOk()
+                }
+                function updateOk() {
+                    let ok = standardButton(Dialog.Ok)
+                    if (ok)
+                        ok.enabled = isValid
+                }
+            }
+        }
+
+        sourceComponent: editItemId
+        onAccepted: root.document.setItemId(item.textValue.trim())
     }
 
     DialogLoader {
@@ -511,23 +639,40 @@ Page {
         }
         sourceComponent: addItems
         onClosed: {
-            if (!item.currentItem.isNull) {
-                let newItem = item.currentItem
-                let newColor = BL.BrickLink.color(0)
-                if (newItem.itemType.hasColors) {
-                    let knownColors = newItem.knownColors
-                    if (knownColors.length > 0)
-                        newColor = knownColors[0]
-                }
+            const scannedItems = item.currentItems
+            for (let i = 0; i < scannedItems.length; ++i)
+                root.addItemRow(scannedItems[i], item.colorFor(scannedItems[i]), i > 0)
+        }
+    }
 
-                let row = root.document.lots.add(newItem, newColor)
-                if (row !== -1) {
-                    let index = table.model.index(row, 0)
-                    table.selectionModel.select(index, ItemSelectionModel.Rows
-                                                | ItemSelectionModel.ClearAndSelect)
-                    table.positionViewAtRow(table.rowAtIndex(index), TableView.Contain)
+    DialogLoader {
+        id: addItemByIdDialog
+
+        Component {
+            id: addItemById
+
+            InputDialog {
+                id: addItemIdInput
+                title: qsTr("Add item")
+                text: qsTr("Item ID")
+
+                readonly property bool isValid: !root.findItemById(textValue).isNull
+
+                onIsValidChanged: updateOk()
+                Component.onCompleted: updateOk()
+                function updateOk() {
+                    let ok = standardButton(Dialog.Ok)
+                    if (ok)
+                        ok.enabled = isValid
                 }
             }
+        }
+
+        sourceComponent: addItemById
+        onAccepted: {
+            let newItem = root.findItemById(item.textValue)
+            if (!newItem.isNull)
+                root.addItemRow(newItem)
         }
     }
 
@@ -539,6 +684,7 @@ Page {
             connectionContext = BS.ActionManager.connectQuickActionTable
             ({
                  "edit_price_to_priceguide": () => { setToPGDialog.open() },
+                 "edit_item": () => { editItemIdDialog.open() },
                  "edit_color": () => { selectColorDialog.open() },
                  "edit_price_inc_dec": () => { adjustPriceDialog.open() },
                  "edit_cost_inc_dec": () => { adjustCostDialog.open() },

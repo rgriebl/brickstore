@@ -17,7 +17,23 @@ AutoSizingDialog {
     property string addButtonText: qsTr("Add")
     property string addButtonIconName: "edit-additems"
 
-    property BL.Item currentItem
+    // the items the user picked on the results page (one or more). Use colorFor() to get the
+    // color the scanner suggests for each of them.
+    property var currentItems: []
+
+    onAboutToShow: currentItems = []
+
+    // the scanner's guesses for the color of the scanned object, best first
+    property var scanColors: []
+
+    // the best guess that is also a known color of the given item, or "no color" if there is none
+    function colorFor(item) {
+        for (const color of root.scanColors) {
+            if (item.hasKnownColor(color))
+                return color
+        }
+        return BL.BrickLink.noColor
+    }
 
     BS.ExtraConfig {
         category: "ItemScannerDialog"
@@ -33,7 +49,9 @@ AutoSizingDialog {
         // the second page shows the scan results: no preview, no camera
         windowVisible: root.visible && (pages.currentIndex === 0)
 
-        onCaptureAndScanFinished: function(items) {
+        onCaptureAndScanFinished: function(items, colors) {
+            root.scanColors = colors
+            itemList.clearSelection()
             let f = ""
             items.forEach(function (item) { f += (f ? "," : "") + item.itemType.id + item.id })
             itemList.filterText = "scan:" + f
@@ -104,9 +122,13 @@ AutoSizingDialog {
                 Button {
                     flat: true
                     icon.name: root.addButtonIconName
-                    text: root.addButtonText
-                    enabled: !itemList.currentItem.isNull
-                    onClicked: { root.currentItem = itemList.currentItem; root.close() }
+                    text: root.addButtonText + (itemList.selectedItems.length > 1
+                                                ? " (" + itemList.selectedItems.length + ")" : "")
+                    enabled: itemList.selectedItems.length > 0
+                    onClicked: {
+                        root.currentItems = itemList.selectedItems
+                        root.close()
+                    }
                 }
             }
         }
@@ -195,6 +217,8 @@ AutoSizingDialog {
             ItemList {
                 id: itemList
                 anchors.fill: parent
+                multiSelect: true
+                useFallbackImages: true
             }
         }
     }
