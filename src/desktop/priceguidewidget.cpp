@@ -13,6 +13,7 @@
 #include <QStyleOptionHeader>
 #include <QDesktopServices>
 #include <QApplication>
+#include <QLabel>
 
 #include "bricklink/core.h"
 #include "bricklink/priceguide.h"
@@ -97,6 +98,10 @@ private:
 
     QIcon m_vatIcon;
     QString m_vatDescription;
+
+    QLabel *m_infoLabel = nullptr;
+    QRect m_infoRect;
+    int m_infoMinHeight = 0;
 };
 
 PriceGuideWidget::PriceGuideWidget(QWidget *parent)
@@ -148,8 +153,28 @@ PriceGuideWidget::PriceGuideWidget(QWidget *parent)
             this, &PriceGuideWidget::showBLLotsForSale);
     addAction(a);
 
+    d->m_infoLabel = new QLabel(viewport());
+    d->m_infoLabel->setTextFormat(Qt::RichText);
+    d->m_infoLabel->setWordWrap(true);
+    d->m_infoLabel->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+    d->m_infoLabel->setTextInteractionFlags(Qt::LinksAccessibleByMouse);
+    d->m_infoLabel->setOpenExternalLinks(false);
+    d->m_infoLabel->hide();
+    connect(d->m_infoLabel, &QLabel::linkActivated,
+            this, &PriceGuideWidget::infoLinkActivated);
+
     languageChange();
     updateVatType(BrickLink::core()->priceGuideCache()->currentVatType());
+}
+
+void PriceGuideWidget::setInfoText(const QString &infoText, const QString &infoToolTip)
+{
+    const bool hadText = !d->m_infoLabel->text().isEmpty();
+    d->m_infoLabel->setText(infoText);
+    d->m_infoLabel->setToolTip(infoToolTip);
+
+    if (hadText != !infoText.isEmpty())
+        recalcLayout(); // the minimum height depends on whether there is info text
 }
 
 void PriceGuideWidget::languageChange()
@@ -262,10 +287,21 @@ void PriceGuideWidget::recalcLayout()
 
     QSize s = contentsRect().size();
 
+    const bool hasInfo = d->m_infoLabel && !d->m_infoLabel->text().isEmpty();
+    d->m_infoRect = { };
+    d->m_infoMinHeight = hasInfo ? (5 * fm.lineSpacing() + 2 * vborder) : 0;
+
     switch (d->m_layout) {
     case Normal    : recalcLayoutNormal(s, fm, fmb); break;
     case Horizontal: recalcLayoutHorizontal(s, fm, fmb); break;
     case Vertical  : recalcLayoutVertical(s, fm, fmb); break;
+    }
+
+    if (d->m_infoLabel) {
+        const bool showInfo = hasInfo && d->m_infoRect.isValid();
+        if (showInfo)
+            d->m_infoLabel->setGeometry(d->m_infoRect.adjusted(hborder, vborder, -hborder, -vborder));
+        d->m_infoLabel->setVisible(showInfo);
     }
     viewport()->update();
 }
@@ -297,7 +333,8 @@ void PriceGuideWidget::recalcLayoutNormal(const QSize &s, const QFontMetrics &fm
         cw[1] = dx - (cw[2] + d->s_price_count * cw[3]);
 
     setMinimumSize(2 * frameWidth() + cw[1] + cw[2] + d->s_price_count * cw[3],
-                   2 * frameWidth() + (1 + (1 + d->s_cond_count) * d->s_time_count) * ch);
+                   2 * frameWidth() + (1 + (1 + d->s_cond_count) * d->s_time_count) * ch
+                       + d->m_infoMinHeight);
 
     d->m_cells.emplace_back(cell::Header, 0, 0, cw[1], ch, Qt::AlignCenter, u"$$$"_qs, true);
     d->m_cells.emplace_back(cell::Header, cw[1], 0, cw[2], ch, Qt::AlignCenter, d->m_str_qty);
@@ -330,6 +367,7 @@ void PriceGuideWidget::recalcLayoutNormal(const QSize &s, const QFontMetrics &fm
     }
 
     d->m_cells.emplace_back(cell::Header, 0, dy, cw[1], s.height() - dy, 0, QString());
+    d->m_infoRect = QRect(cw[1], dy, s.width() - cw[1], s.height() - dy);
 
     dy = ch;
     bool flip = false;
@@ -387,7 +425,8 @@ void PriceGuideWidget::recalcLayoutHorizontal(const QSize &s, const QFontMetrics
         i += (2 * hborder);
 
     setMinimumSize(2 * frameWidth() + cw[0] + cw[1] + cw[2] + d->s_price_count * cw[3],
-                   2 * frameWidth() + (1 + d->s_cond_count * d->s_time_count) * ch);
+                   2 * frameWidth() + (1 + d->s_cond_count * d->s_time_count) * ch
+                       + d->m_infoMinHeight);
     setMaximumWidth(minimumWidth());
     setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Minimum);
 
@@ -420,6 +459,7 @@ void PriceGuideWidget::recalcLayoutHorizontal(const QSize &s, const QFontMetrics
     }
 
     d->m_cells.emplace_back(cell::Header, dx, dy, cw[0] + cw[1], s.height() - dy, 0, QString());
+    d->m_infoRect = QRect(cw[0] + cw[1], dy, s.width() - cw[0] - cw[1], s.height() - dy);
 
     d->m_cells.emplace_back(cell::Update, cw[0] + cw[1], ch, cw[2] + d->s_price_count * cw[3], d->s_time_count * d->s_cond_count * ch, Qt::AlignCenter | Qt::TextWordWrap, QString());
 
@@ -484,7 +524,8 @@ void PriceGuideWidget::recalcLayoutVertical(const QSize &s, const QFontMetrics &
         cw[1] += dx;
     }
     setMinimumSize(2 * frameWidth() + cw[0] + d->s_cond_count * cw[1],
-                   2 * frameWidth() + (1 + d->s_time_count * (2 + d->s_price_count)) * ch);
+                   2 * frameWidth() + (1 + d->s_time_count * (2 + d->s_price_count)) * ch
+                       + d->m_infoMinHeight);
 
     if (minimumWidth() < s.width()) {
         int freeSpace = s.width() - minimumWidth();
@@ -534,6 +575,7 @@ void PriceGuideWidget::recalcLayoutVertical(const QSize &s, const QFontMetrics &
     d->m_cells.emplace_back(cell::Header, dx, dy, cw[0], s.height() - dy, 0, QString());
 
     d->m_cells.emplace_back(cell::Empty, dx + cw[0], dy, d->s_cond_count * cw[1], s.height() - dy, 0, QString());
+    d->m_infoRect = QRect(dx + cw[0], dy, d->s_cond_count * cw[1], s.height() - dy);
 
 
     dx = cw[0];
