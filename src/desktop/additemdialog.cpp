@@ -1,8 +1,10 @@
 // Copyright (C) 2004-2026 Robert Griebl
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include <algorithm>
 #include <memory>
 #include <chrono>
+#include <vector>
 
 #include <QLineEdit>
 #include <QLayout>
@@ -27,7 +29,9 @@
 #include <QSplitter>
 
 #include "bricklink/core.h"
+#include "bricklink/lot.h"
 #include "bricklink/picture.h"
+#include "bricklink/store.h"
 #include "common/actionmanager.h"
 #include "common/application.h"
 #include "common/config.h"
@@ -266,6 +270,18 @@ AddItemDialog::AddItemDialog(QWidget *parent)
         p *= Currency::inst()->rate(m_currency_code);
         w_ui_additem->w_price->setValue(p);
         checkAddPossible();
+    });
+
+    // show whether the current item is already in the BrickLink store inventory
+    connect(w_price_guide, &PriceGuideWidget::infoLinkActivated,
+            this, &AddItemDialog::storeInfoLinkActivated);
+    auto *store = BrickLink::core()->store();
+    connect(store, &BrickLink::Store::updateStatusChanged,
+            this, &AddItemDialog::updateStoreInventoryInfo);
+    connect(store, &BrickLink::Store::updateFinished,
+            this, [this](bool success, const QString &message) {
+        m_storeErrorMessage = success ? QString { } : message;
+        updateStoreInventoryInfo();
     });
 
     w_ui_additem->w_radio_percent->click();
@@ -546,6 +562,17 @@ void AddItemDialog::showEvent(QShowEvent *e)
 
     QWidget::showEvent(e);
     activateWindow();
+
+    // load the store inventory once per session in the background, if we are able to log in
+    if (!m_storeAutoLoadTried) {
+        m_storeAutoLoadTried = true;
+        auto *store = BrickLink::core()->store();
+        if (!store->isValid() && (store->updateStatus() != BrickLink::UpdateStatus::Updating)
+                && !Config::inst()->brickLinkAccessToken().isEmpty()) {
+            store->startUpdate();
+        }
+    }
+    updateStoreInventoryInfo();
 }
 
 void AddItemDialog::closeEvent(QCloseEvent *e)
@@ -629,6 +656,7 @@ void AddItemDialog::updateItemAndColor()
             w_picture->setItemAndColor(item, color);
             w_price_guide->setPriceGuide(BrickLink::core()->priceGuideCache()->priceGuide(item, color, true));
             w_inventory->setItem(item, color);
+            updateStoreInventoryInfo();
         });
     }
 
@@ -710,6 +738,153 @@ QString AddItemDialog::addhistoryTextFor(const QDateTime &when, const BrickLink:
                 + lot.itemName() + u" <i>[" + QString::fromLatin1(lot.itemId()) + u"]</i>";
 
     return s;
+}
+
+void AddItemDialog::updateStoreInventoryInfo()
+{
+    const auto *store = BrickLink::core()->store();
+    const auto *item = w_select_item->currentItem();
+    const auto *currentColor = w_select_color->currentColor();
+    const bool updating = (store->updateStatus() == BrickLink::UpdateStatus::Updating);
+
+    const bool dark = (palette().color(QPalette::Base).lightness() < 128);
+    const QString yesColor = dark ? u"#81c784"_qs : u"#2e7d32"_qs;
+    const QString noColor = dark ? u"#e57373"_qs : u"#c62828"_qs;
+    const QString dimColor = palette().color(QPalette::Disabled, QPalette::Text).name();
+
+    // explicit QString return type: a QStringBuilder would reference dead temporaries
+    auto colored = [](const QString &color, const QString &html) -> QString {
+        return u"<span style=\"color:" + color + u"\">" + html + u"</span>";
+    };
+
+    QString infoText = u"<b>" + tr("In your BrickLink store:") + u"</b> ";
+    QString infoToolTip;
+
+    if (!store->isValid()) {
+        if (updating) {
+            infoText += u"<i>" + tr("loading...") + u"</i>";
+        } else if (!m_storeErrorMessage.isEmpty()) {
+            infoText += u"<br>" + colored(noColor, tr("Loading your store inventory failed."))
+                    + u"<br><a href=\"store:load\">" + tr("Try again") + u"</a>";
+            infoToolTip = m_storeErrorMessage;
+        } else {
+            infoText += u"<br>" + tr("Your store inventory has not been loaded yet.")
+                    + u"<br><a href=\"store:load\">" + tr("Load now") + u"</a>";
+        }
+    } else if (!item) {
+        infoText += u"-"_qs;
+    } else {
+        struct ColorQty {
+            const BrickLink::Color *color;
+            int newQty = 0;
+            int usedQty = 0;
+        };
+        std::vector<ColorQty> colors;
+        int totalQty = 0;
+        int totalLots = 0;
+
+        // the color does not matter: collect all lots of this item, grouped by color
+        for (const BrickLink::Lot *lot : store->lots()) {
+            if (!lot || (lot->item() != item))
+                continue;
+            auto it = std::find_if(colors.begin(), colors.end(), [lot](const ColorQty &cq) {
+                return cq.color == lot->color();
+            });
+            if (it == colors.end())
+                it = colors.insert(colors.end(), ColorQty { lot->color(), 0, 0 });
+            if (lot->condition() == BrickLink::Condition::Used)
+                it->usedQty += lot->quantity();
+            else
+                it->newQty += lot->quantity();
+            totalQty += lot->quantity();
+            ++totalLots;
+        }
+
+        if (colors.empty()) {
+            infoText += colored(noColor, u"<b>&#x2718; " + tr("No") + u"</b>")
+                    + u"<br>" + tr("This item is not in your store inventory.");
+        } else {
+            // the currently selected color first, then the others by quantity
+            std::stable_sort(colors.begin(), colors.end(), [currentColor](const ColorQty &a, const ColorQty &b) {
+                if ((a.color == currentColor) != (b.color == currentColor))
+                    return (a.color == currentColor);
+                return (a.newQty + a.usedQty) > (b.newQty + b.usedQty);
+            });
+
+            const QString pieces = (totalQty == 1) ? tr("1 piece") : tr("%L1 pieces").arg(totalQty);
+            const QString lots = (totalLots == 1) ? tr("1 lot") : tr("%L1 lots").arg(totalLots);
+            infoText += colored(yesColor, u"<b>&#x2714; " + tr("Yes") + u"</b>")
+                    + u" (" + pieces + u", " + lots + u")";
+
+            const bool itemHasColors = item->itemType() && item->itemType()->hasColors();
+            if (itemHasColors && currentColor && currentColor->id()
+                    && (colors.front().color != currentColor)) {
+                infoText += u"<br>" + colored(dimColor, u"<i>" + tr("Not in %1").arg(currentColor->name().toHtmlEscaped())
+                                                        + u"</i>");
+            }
+
+            QStringList lines;
+            for (const auto &cq : colors) {
+                QStringList qtys;
+                if (cq.newQty)
+                    qtys << tr("%L1 new").arg(cq.newQty);
+                if (cq.usedQty)
+                    qtys << tr("%L1 used").arg(cq.usedQty);
+                QString line = qtys.join(u", ");
+
+                if (itemHasColors && cq.color && cq.color->id()) {
+                    line = u"<span style=\"background-color:" + cq.color->color().name()
+                           + u"\">&nbsp;&nbsp;&nbsp;&nbsp;</span>&nbsp;"
+                           + cq.color->name().toHtmlEscaped() + u": " + line;
+                }
+                if (cq.color == currentColor)
+                    line = u"<b>" + line + u"</b>";
+                lines << line;
+            }
+
+            static constexpr qsizetype maxLines = 3;
+            if (lines.size() > maxLines) {
+                const auto more = lines.size() - maxLines;
+                infoText += u"<br>" + lines.mid(0, maxLines).join(u"<br>") + u"<br>"
+                        + colored(dimColor, u"<i>" + ((more == 1) ? tr("+ 1 more color")
+                                                                  : tr("+ %L1 more colors").arg(more))
+                                                + u"</i>");
+                infoToolTip = lines.join(u"<br>");
+            } else {
+                infoText += u"<br>" + lines.join(u"<br>");
+            }
+        }
+    }
+
+    if (store->isValid()) {
+        QString footer;
+        if (updating) {
+            footer = tr("Updating...");
+        } else {
+            footer = tr("Updated %1").arg(HumanReadableTimeDelta::toString(QDateTime::currentDateTime(),
+                                                                           store->lastUpdated()))
+                     + u" &middot; <a href=\"store:load\">" + tr("Reload") + u"</a>";
+        }
+        infoText += u"<br>" + colored(dimColor, u"<small>" + footer + u"</small>");
+    }
+
+    w_price_guide->setInfoText(infoText, infoToolTip);
+}
+
+QCoro::Task<> AddItemDialog::storeInfoLinkActivated(QString link)
+{
+    if (link != u"store:load")
+        co_return;
+
+    auto *store = BrickLink::core()->store();
+    if (store->updateStatus() == BrickLink::UpdateStatus::Updating)
+        co_return;
+
+    if (!co_await Application::inst()->checkBrickLinkLogin())
+        co_return;
+
+    m_storeErrorMessage.clear();
+    store->startUpdate();
 }
 
 QByteArray AddItemDialog::saveState() const

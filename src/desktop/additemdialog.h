@@ -7,6 +7,8 @@
 #include <QPointer>
 #include <QDateTime>
 
+#include <QCoro/QCoroTask>
+
 #include "bricklink/global.h"
 #include "utility/calllater.h"
 
@@ -67,6 +69,8 @@ private slots:
 private:
     double tierPriceValue(int i);
     void updateAddHistoryText();
+    void updateStoreInventoryInfo();
+    QCoro::Task<> storeInfoLinkActivated(QString link);
     static QString addhistoryTextFor(const QDateTime &when, const BrickLink::Lot &lot);
 
     QByteArray saveState() const;
@@ -115,6 +119,9 @@ private:
 
     QTimer *m_historyTimer;
     QVector<std::pair<QDateTime, BrickLink::Lot>> m_addHistory;
+
+    bool m_storeAutoLoadTried = false;
+    QString m_storeErrorMessage;
 
     struct BrowseHistoryEntry
     {
