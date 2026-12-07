@@ -29,6 +29,9 @@ Dialog {
     property int defaultFooterLeftPadding: 0
     property int defaultFooterRightPadding: 0
     property Item defaultHeader: null
+    // false, if the footer has no effect on the layout (the default footer is a DialogButtonBox,
+    // which hides itself if the dialog has no buttons)
+    property bool footerHasPadding: false
     property real defaultBackgroundRadius: 0
 
     property Item smallHeader: HeaderBar {
@@ -67,11 +70,12 @@ Dialog {
     function switchSmallStyle() {
         if (Style.smallSize || root.forceFullscreen) {
             if (!defaultHeader) {
+                footerHasPadding = !!footer && !(('count' in footer) && (footer.count === 0))
                 defaultHeader = header
                 defaultTopPadding = topPadding
                 defaultLeftPadding = leftPadding
                 defaultRightPadding = rightPadding
-                if (footer) {
+                if (root.footerHasPadding) {
                     defaultFooterLeftPadding = footer.leftPadding
                     defaultFooterRightPadding = footer.rightPadding
                     defaultBottomPadding = footer.bottomPadding
@@ -84,18 +88,18 @@ Dialog {
                 topPadding = defaultTopPadding / 2
                 leftPadding = defaultLeftPadding / 2 + SafeArea.margins.left
                 rightPadding = defaultRightPadding / 2 + SafeArea.margins.right
-                if (footer) {
+                if (root.footerHasPadding) {
                     footer.leftPadding = SafeArea.margins.left
                     footer.rightPadding = SafeArea.margins.right
                     footer.bottomPadding = SafeArea.margins.bottom
                 } else {
-                    bottomPadding = defaultBottomPadding / 2
+                    bottomPadding = defaultBottomPadding / 2 + SafeArea.margins.bottom
                 }
             } else {
                 topPadding = 0
                 leftPadding = SafeArea.margins.left
                 rightPadding = SafeArea.margins.right
-                if (footer) {
+                if (root.footerHasPadding) {
                     footer.leftPadding = SafeArea.margins.left
                     footer.rightPadding = SafeArea.margins.right
                     footer.bottomPadding = SafeArea.margins.bottom
@@ -113,7 +117,7 @@ Dialog {
                 leftPadding = defaultLeftPadding
                 rightPadding = defaultRightPadding
 
-                if (footer) {
+                if (root.footerHasPadding) {
                     footer.leftPadding = defaultFooterLeftPadding
                     footer.rightPadding = defaultFooterRightPadding
                     footer.bottomPadding = defaultBottomPadding
