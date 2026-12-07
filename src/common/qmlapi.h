@@ -521,6 +521,7 @@ public:
     Q_INVOKABLE void removeVisibleAt(int index);
     Q_INVOKABLE BrickLink::QmlLot at(int index);
     Q_INVOKABLE BrickLink::QmlLot visibleAt(int index);
+    Q_INVOKABLE int visibleIndexOf(int index);
 
 private:
     DocumentModel *m_model;

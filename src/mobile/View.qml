@@ -42,13 +42,20 @@ Page {
                 newColor = knownColors[0]
         }
 
-        let row = root.document.lots.add(newItem, newColor, BL.BrickLink.Condition.Used)
+        let lotIndex = root.document.lots.add(newItem, newColor, BL.BrickLink.Condition.Used)
+        // lots.add() returns an index that is independent of sorting and filtering, but the table
+        // needs the row as it is shown in the view (-1 if the new lot is filtered out)
+        let row = root.document.lots.visibleIndexOf(lotIndex)
         if (row !== -1) {
-            let index = table.model.index(row, 0)
-            table.selectionModel.select(index, ItemSelectionModel.Rows
+            table.selectionModel.select(table.model.index(row, 0),
+                                        ItemSelectionModel.Rows
                                         | (extendSelection ? ItemSelectionModel.Select
                                                            : ItemSelectionModel.ClearAndSelect))
-            table.positionViewAtRow(table.rowAtIndex(index), TableView.Contain)
+            // the table doesn't know about the new row until its next layout pass, so scrolling
+            // right away would do nothing when the view is already full
+            table.forceLayout()
+            table.positionViewAtRow(row, TableView.Contain)
+            Qt.callLater(function() { table.positionViewAtRow(row, TableView.Contain) })
         }
     }
 

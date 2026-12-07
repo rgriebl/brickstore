@@ -1375,6 +1375,19 @@ BrickLink::QmlLot QmlDocumentLots::visibleAt(int index)
     return { filteredLots.at(index), this };
 }
 
+/*! \qmlmethod int Document::lots.visibleIndexOf(int index)
+    Converts the specified \a index (which is independent of sort order and filtering) to the
+    visible index of the same lot, as seen in the document view.
+    Returns -1 if the index is invalid or if the lot is currently filtered out.
+*/
+int QmlDocumentLots::visibleIndexOf(int index)
+{
+    const auto &lots = m_model->lots();
+    if (index < 0 || index >= int(lots.size()))
+        return -1;
+    return m_model->index(lots.at(index)).row();   // invalid index (-1), if filtered out
+}
+
 
 ///////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////
