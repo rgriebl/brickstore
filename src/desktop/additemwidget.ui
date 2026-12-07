@@ -299,15 +299,15 @@
        <property name="text">
         <string>&amp;New</string>
        </property>
-       <property name="checked">
-        <bool>true</bool>
-       </property>
       </widget>
      </item>
      <item>
       <widget class="QRadioButton" name="w_radio_used">
        <property name="text">
         <string>&amp;Used</string>
+       </property>
+       <property name="checked">
+        <bool>true</bool>
        </property>
       </widget>
      </item>
