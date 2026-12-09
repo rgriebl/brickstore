@@ -104,6 +104,9 @@ if (MSVC)
     # need to disable C4127 due to 6.4.0 QStringBuilder
     # need to disable C4702 due to 6.4.0 QAnyStringView
     list(APPEND copts /W4 /WX /wd4127 /wd4702)
+    # make sure C++ exceptions are enabled: the MSVC STL headers (e.g. <chrono>) use try/catch and
+    # C4530 is fatal due to /WX, if the default /EHsc is missing from the compiler flags
+    list(APPEND cxxopts /EHsc)
 elseif (CLANG)
     if (NOT APPLE AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 17.0)
         list(APPEND cxxopts -fcoroutines-ts)
