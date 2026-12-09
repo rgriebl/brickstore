@@ -124,8 +124,12 @@ public:
 
     inline std::strong_ordering operator<=>(const std::pair<char, QByteArray> &ids) const
     {
-        int d = (itemTypeId() - ids.first);
-        return d == 0 ? (id().compare(ids.second) <=> 0) : (d <=> 0);
+        // written as an early return instead of a ?: on two comparison results, because that
+        // triggers an internal compiler error in some MSVC versions (C1001)
+        const int d = (itemTypeId() - ids.first);
+        if (d != 0)
+            return d <=> 0;
+        return id().compare(ids.second) <=> 0;
     }
     inline std::strong_ordering operator<=>(const Item &other) const
     {
