@@ -34,6 +34,7 @@ public:
     QSize sizeHint() const override;
 
     BrickLink::InventoryModel::SimpleLot selected() const;
+    QVector<BrickLink::InventoryModel::SimpleLot> selectedEntries() const; // in display order
 
     QByteArray saveState() const;
     bool restoreState(const QByteArray &ba);

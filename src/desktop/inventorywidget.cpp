@@ -11,6 +11,7 @@
 #include <QTreeView>
 #include <QToolButton>
 #include <QGridLayout>
+#include <algorithm>
 
 #include <QCoro/QCoroSignal>
 
@@ -163,7 +164,11 @@ InventoryWidget::InventoryWidget(bool showCanBuild, QWidget *parent)
     connect(d->m_view, &QWidget::customContextMenuRequested,
             this, [this](const QPoint &pos) {
         if (auto item = selected().m_item) {
-            d->m_partOutAction->setEnabled(item->hasInventory());
+            const bool single = (selectedEntries().size() == 1);
+            d->m_partOutAction->setEnabled(single && item->hasInventory());
+            d->m_catalogAction->setEnabled(single);
+            d->m_priceGuideAction->setEnabled(single);
+            d->m_lotsForSaleAction->setEnabled(single);
             d->m_contextMenu->popup(d->m_view->viewport()->mapToGlobal(pos));
         }
     });
@@ -247,6 +252,11 @@ void InventoryWidget::setMode(Mode newMode)
         for (int c = 0; c < BrickLink::InventoryModel::ColumnCount; ++c)
             d->m_view->setColumnHidden(c, !columnVisible.at(c));
 
+        // Only "Can build" supports Shift/Ctrl multi-selection
+        d->m_view->setSelectionMode((d->m_mode == Mode::CanBuild)
+                                    ? QAbstractItemView::ExtendedSelection
+                                    : QAbstractItemView::SingleSelection);
+
         updateModel(d->m_lots);
     }
 }
@@ -262,6 +272,27 @@ BrickLink::InventoryModel::SimpleLot InventoryWidget::selected() const
     } else {
         return { };
     }
+}
+
+QVector<BrickLink::InventoryModel::SimpleLot> InventoryWidget::selectedEntries() const
+{
+    QVector<BrickLink::InventoryModel::SimpleLot> entries;
+    if (!d->m_model)
+        return entries;
+
+    auto rows = d->m_view->selectionModel()->selectedRows();
+    std::sort(rows.begin(), rows.end(), [](const QModelIndex &a, const QModelIndex &b) {
+        return a.row() < b.row();
+    });
+
+    for (const auto &idx : std::as_const(rows)) {
+        auto i = d->m_model->data(idx, BrickLink::ItemPointerRole).value<const BrickLink::Item *>();
+        auto c = d->m_model->data(idx, BrickLink::ColorPointerRole).value<const BrickLink::Color *>();
+        auto q = d->m_model->data(idx, BrickLink::QuantityRole).toInt();
+        if (i)
+            entries.emplace_back(i, c, q);
+    }
+    return entries;
 }
 
 QByteArray InventoryWidget::saveState() const

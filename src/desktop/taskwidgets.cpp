@@ -305,6 +305,12 @@ TaskInventoryWidget::TaskInventoryWidget(QWidget *parent)
     m_invGoToAction = new QAction(this);
     m_invGoToAction->setIcon(QIcon::fromTheme(u"edit-additems"_qs));
     connect(m_invGoToAction, &QAction::triggered, this, [this]() {
+        const auto entries = selectedEntries();
+        if (entries.size() > 1) {
+            addToDocument(entries);
+            return;
+        }
+
         const auto sel = selected();
         if (sel.m_item)
             MainWindow::inst()->showAddItemDialog(sel.m_item, sel.m_color);
@@ -320,6 +326,25 @@ TaskInventoryWidget::TaskInventoryWidget(QWidget *parent)
 TaskInventoryWidget::~TaskInventoryWidget()
 {
     Config::inst()->setValue(u"MainWindow/TaskInventory/State"_qs, saveState());
+}
+
+// The "Add Items" dialog can only handle one item at a time, so multiple items are added
+// directly to the document instead (quantity 1 each, as a single undo step)
+void TaskInventoryWidget::addToDocument(const QVector<BrickLink::InventoryModel::SimpleLot> &entries)
+{
+    if (!m_document)
+        return;
+
+    BrickLink::LotList lots;
+    lots.reserve(entries.size());
+
+    for (const auto &entry : entries) {
+        auto color = entry.m_color ? entry.m_color : BrickLink::core()->color(0);
+        auto lot = new BrickLink::Lot(entry.m_item, color);
+        lot->setQuantity(1);
+        lots.append(lot);
+    }
+    m_document->model()->addLots(std::move(lots), DocumentModel::AddLotMode::AddAsNew);
 }
 
 void TaskInventoryWidget::documentUpdate(Document *document)

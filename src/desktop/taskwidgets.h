@@ -101,6 +101,8 @@ protected:
     void changeEvent(QEvent *e) override;
 
 private:
+    void addToDocument(const QVector<BrickLink::InventoryModel::SimpleLot> &entries);
+
     QPointer<Document> m_document;
     QTimer m_delayTimer;
     QAction *m_invGoToAction;
