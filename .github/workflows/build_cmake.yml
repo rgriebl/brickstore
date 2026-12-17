@@ -535,6 +535,7 @@ jobs:
         path: "build/*.dmg"
 
     - name: Upload macOS debug info to sentry.io
+      if: matrix.config.name != 'macOS 10 Legacy' # broken on homebrew x86
       uses: $/.github/actions/sentry-upload-dif
       with:
         os: macos
