@@ -86,7 +86,7 @@ jobs:
           qt_host: 'windows_arm64'
           qt_arch: 'win64_msvc2022_arm64'
           qt_dir: "msvc2022_arm64"
-          environment_script: "C:/Program Files/Microsoft Visual Studio/2022/Enterprise/VC/Auxiliary/Build/vcvarsamd64_arm64.bat"
+          environment_script: "C:/Program Files/Microsoft Visual Studio/18/Enterprise/VC/Auxiliary/Build/vcvarsamd64_arm64.bat"
 
     steps:
     - uses: actions/checkout@v6
