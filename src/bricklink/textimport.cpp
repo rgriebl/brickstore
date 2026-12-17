@@ -213,7 +213,7 @@ QCoro::Task<> TextImport::importCatalog()
             [this, &itt](QByteArray data) { readAdditionalItemCategories(data, &itt); });
     }
 
-    co_await download(brickLinkUrl("catalogRel.asp"), u"relationships.html"_qs).then(
+    co_await download(brickLinkUrl("v3/catalog/item/relationships.page"), u"relationships.html"_qs).then(
         [this](QByteArray data) -> QCoro::Task<> { co_await readRelationships(data); });
 
     co_await download(catalogQuery(5), u"part_color_codes.xml"_qs).then(
@@ -1220,11 +1220,34 @@ QCoro::Task<> TextImport::readRelationships(const QByteArray &html)
 {
     auto data = QString::fromUtf8(html);
 
-    static const QRegularExpression rxLink(uR"-(<A HREF="catalogRelCat\.asp\?relID=(\d+)">([^<]+)</A>)-"_qs);
+    // The relationship types are embedded as JSON in:
+    //   blapp.models.set( [ {"name":"relationshipTypes", "data":[ ... ]}, ... ] );
+    static const QRegularExpression rxModels(uR"-(blapp\.models\.set\(\s*(\[.*\])\s*\);)-"_qs);
 
-    for (const auto &m : rxLink.globalMatch(data)) {
-        uint id = m.capturedView(1).toUInt();
-        QString name = m.captured(2);
+    const auto mModels = rxModels.match(data);
+    if (!mModels.hasMatch())
+        throw Exception("Relationships: couldn't find the models block");
+
+    QJsonParseError err;
+    const auto models = QJsonDocument::fromJson(mModels.captured(1).toUtf8(), &err).array();
+    if (err.error != QJsonParseError::NoError)
+        throw Exception("Relationships: couldn't parse the models block: %1").arg(err.errorString());
+
+    QJsonArray types;
+    for (const auto &model : models) {
+        if (model[u"name"].toString() == u"relationshipTypes") {
+            types = model[u"data"].toArray();
+            break;
+        }
+    }
+    if (types.isEmpty())
+        throw Exception("Relationships: couldn't find any relationship types");
+
+    for (const auto &type : std::as_const(types)) {
+        uint id = type[u"idRelationshipType"].toInt();
+        QString name = type[u"strRelationshipTypeName"].toString();
+        if ((id == 0) || name.isEmpty())
+            throw Exception("Relationships: invalid relationship type entry");
 
         Relationship rel;
         rel.m_id = id;
@@ -1311,7 +1334,7 @@ QCoro::Task<> TextImport::readRelationships(const QByteArray &html)
                             throw Exception("Relationships: item ids do not match up: %1 vs. %2").arg(itemId).arg(itemId2);
                         if (ittId.size() != 1)
                             throw Exception("Relationships: invalid item-type id: %1").arg(ittId);
-                        auto item = core()->item(ittId.at(0).toLatin1(), itemId.toLatin1());
+                        const auto *item = core()->item(ittId.at(0).toLatin1(), itemId.toLatin1());
                         if (!item) {
                             message(2, u"could not resolve item: %1 %2 for match id %3 in %4"_qs
                                            .arg(ittId).arg(itemId).arg(currentMatchId).arg(rel.name()));
