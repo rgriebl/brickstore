@@ -35,6 +35,10 @@ public:
 
     QString currencyCode() const;
 
+    // Extra rich-text info shown in the free space below the price table.
+    // Links in the text are reported via infoLinkActivated().
+    void setInfoText(const QString &infoText, const QString &infoToolTip = { });
+
 public slots:
     void setLayout(PriceGuideWidget::Layout l);
     void setPriceGuide(BrickLink::PriceGuideRef pg);
@@ -42,6 +46,7 @@ public slots:
 
 signals:
     void priceDoubleClicked(double p);
+    void infoLinkActivated(const QString &link);
 
 protected:
     void recalcLayout();
