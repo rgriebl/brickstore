@@ -965,11 +965,11 @@ jobs:
     - name: Push the Docker image
       env:
         DOCKER_USER: ${{ secrets.DOCKER_USER }}
-        DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
+        DOCKER_TOKEN: ${{ secrets.DOCKER_TOKEN }}
       run: |
         docker load -i backend-docker-image.tar.gz
         docker tag "brickstore-backend:$BUILD_NUMBER" "$DOCKER_USER/brickstore-backend:$BUILD_NUMBER"
-        echo "$DOCKER_PASSWORD" | docker login -u "$DOCKER_USER" --password-stdin
+        echo "$DOCKER_TOKEN" | docker login -u "$DOCKER_USER" --password-stdin
         docker push "$DOCKER_USER/brickstore-backend:$BUILD_NUMBER"
 
   publish-docs:
